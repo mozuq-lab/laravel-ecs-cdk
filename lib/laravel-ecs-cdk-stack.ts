@@ -2,6 +2,7 @@ import * as cdk from 'aws-cdk-lib';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
 import { Construct } from 'constructs';
 import { NetworkConstruct } from './constructs/network';
+import { CacheConstruct } from './constructs/cache';
 import { LaravelServiceConstruct } from './constructs/laravel-service';
 import { LaravelSecretsConstruct } from './constructs/laravel-secrets';
 import { PipelineConstruct } from './constructs/pipeline';
@@ -29,6 +30,11 @@ export class LaravelEcsCdkStack extends cdk.Stack {
       natGateways: 1, // デモ用のコスト削減
     });
 
+    // キャッシュ層（Redis: セッション/キャッシュ/キュー）
+    const cache = new CacheConstruct(this, 'Cache', {
+      vpc: network.vpc,
+    });
+
     // シークレット層
     const secrets = new LaravelSecretsConstruct(this, 'Secrets');
 
@@ -46,14 +52,22 @@ export class LaravelEcsCdkStack extends cdk.Stack {
         LOG_CHANNEL: 'stderr',
         LOG_LEVEL: 'warning',
         DB_CONNECTION: 'sqlite',
-        SESSION_DRIVER: 'file',
-        CACHE_STORE: 'file',
+        // セッション/キャッシュ/キューは Redis に集約（スケールアウト対応）
+        SESSION_DRIVER: 'redis',
+        CACHE_STORE: 'redis',
+        QUEUE_CONNECTION: 'redis',
+        REDIS_CLIENT: 'phpredis',
+        REDIS_HOST: cache.endpointAddress,
+        REDIS_PORT: '6379',
       },
       // 機密情報はSecrets Managerから取得
       secrets: {
         APP_KEY: ecs.Secret.fromSecretsManager(secrets.appSecret, 'APP_KEY'),
       },
     });
+
+    // Fargate サービスから Redis への接続を許可
+    cache.allowFrom(laravelService.service);
 
     // CI/CD層
     const pipeline = new PipelineConstruct(this, 'Pipeline', {

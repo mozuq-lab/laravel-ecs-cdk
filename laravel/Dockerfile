@@ -18,6 +18,9 @@ RUN apt-get clean && rm -rf /var/lib/apt/lists/*
 # Install PHP extensions (including SQLite for demo)
 RUN docker-php-ext-install pdo_mysql pdo_sqlite mbstring exif pcntl bcmath gd
 
+# Install Redis extension (phpredis)
+RUN pecl install redis && docker-php-ext-enable redis
+
 # Set working directory
 WORKDIR /var/www/html
 
