@@ -34,16 +34,14 @@ COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 RUN composer install --optimize-autoloader --no-dev
 
 # Set permissions
-RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache /var/www/html/database
-
-# Run database migrations (SQLite for demo)
-RUN touch /var/www/html/database/database.sqlite && \
-    chown www-data:www-data /var/www/html/database/database.sqlite && \
-    php artisan migrate --force
+RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
 # Configure Nginx
 COPY nginx/conf.d/app.conf /etc/nginx/conf.d/default.conf
 RUN rm -f /etc/nginx/sites-enabled/default
+
+# Pass ECS-injected environment variables to PHP-FPM workers
+COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zz-clear-env.conf
 
 # Configure Supervisor with explicit users
 RUN echo "[supervisord]" > /etc/supervisor/conf.d/supervisord.conf && \
@@ -60,6 +58,10 @@ RUN echo "[supervisord]" > /etc/supervisor/conf.d/supervisord.conf && \
     echo "autostart=true" >> /etc/supervisor/conf.d/supervisord.conf && \
     echo "autorestart=true" >> /etc/supervisor/conf.d/supervisord.conf
 
+# Entrypoint: env 確定後に設定キャッシュを生成して supervisord を起動
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
 EXPOSE 80
 
-CMD ["/usr/bin/supervisord"]
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

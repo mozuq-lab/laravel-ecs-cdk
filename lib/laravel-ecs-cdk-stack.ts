@@ -3,6 +3,7 @@ import * as ecs from 'aws-cdk-lib/aws-ecs';
 import { Construct } from 'constructs';
 import { NetworkConstruct } from './constructs/network';
 import { CacheConstruct } from './constructs/cache';
+import { DatabaseConstruct } from './constructs/database';
 import { LaravelServiceConstruct } from './constructs/laravel-service';
 import { LaravelSecretsConstruct } from './constructs/laravel-secrets';
 import { PipelineConstruct } from './constructs/pipeline';
@@ -35,6 +36,11 @@ export class LaravelEcsCdkStack extends cdk.Stack {
       vpc: network.vpc,
     });
 
+    // データベース層（RDS MySQL）
+    const database = new DatabaseConstruct(this, 'Database', {
+      vpc: network.vpc,
+    });
+
     // シークレット層
     const secrets = new LaravelSecretsConstruct(this, 'Secrets');
 
@@ -51,7 +57,11 @@ export class LaravelEcsCdkStack extends cdk.Stack {
         APP_DEBUG: 'false',
         LOG_CHANNEL: 'stderr',
         LOG_LEVEL: 'warning',
-        DB_CONNECTION: 'sqlite',
+        // データベースは RDS MySQL
+        DB_CONNECTION: 'mysql',
+        DB_HOST: database.endpointAddress,
+        DB_PORT: database.port,
+        DB_DATABASE: database.databaseName,
         // セッション/キャッシュ/キューは Redis に集約（スケールアウト対応）
         SESSION_DRIVER: 'redis',
         CACHE_STORE: 'redis',
@@ -63,11 +73,14 @@ export class LaravelEcsCdkStack extends cdk.Stack {
       // 機密情報はSecrets Managerから取得
       secrets: {
         APP_KEY: ecs.Secret.fromSecretsManager(secrets.appSecret, 'APP_KEY'),
+        DB_USERNAME: ecs.Secret.fromSecretsManager(database.secret, 'username'),
+        DB_PASSWORD: ecs.Secret.fromSecretsManager(database.secret, 'password'),
       },
     });
 
-    // Fargate サービスから Redis への接続を許可
+    // Fargate サービスから Redis / RDS への接続を許可
     cache.allowFrom(laravelService.service);
+    database.allowFrom(laravelService.service, 'Allow MySQL from Fargate');
 
     // CI/CD層
     const pipeline = new PipelineConstruct(this, 'Pipeline', {

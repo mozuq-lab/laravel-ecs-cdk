@@ -7,10 +7,8 @@ use App\Http\Controllers\InfoController;
 use App\Http\Controllers\TodoController;
 use Illuminate\Support\Facades\Route;
 
-// Home
-Route::get('/', function () {
-    return view('welcome');
-});
+// Home（route:cache 可能なよう view ルートを使用）
+Route::view('/', 'welcome');
 
 // Health Check (for ALB)
 Route::get('/health', [HealthController::class, 'check']);

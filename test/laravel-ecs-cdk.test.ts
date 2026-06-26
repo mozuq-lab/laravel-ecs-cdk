@@ -59,8 +59,10 @@ describe('LaravelEcsCdkStack', () => {
   });
 
   describe('Secrets', () => {
-    test('Secrets Managerシークレットが作成される', () => {
-      template.resourceCountIs('AWS::SecretsManager::Secret', 1);
+    test('アプリケーション用シークレットが作成される', () => {
+      template.hasResourceProperties('AWS::SecretsManager::Secret', {
+        Name: 'laravel/app-secrets',
+      });
     });
 
     test('シークレットARNが出力される', () => {
