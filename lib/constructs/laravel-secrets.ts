@@ -24,10 +24,9 @@ export class LaravelSecretsConstruct extends Construct {
       secretName: `${secretNamePrefix}/app-secrets`,
       description: 'Laravel application secrets (APP_KEY, DB credentials, etc.)',
       generateSecretString: {
-        secretStringTemplate: JSON.stringify({
-          APP_KEY: '', // デプロイ後に手動で設定が必要
-        }),
-        generateStringKey: 'GENERATED_SECRET',
+        secretStringTemplate: JSON.stringify({}),
+        generateStringKey: 'APP_KEY',
+        passwordLength: 32,
         excludePunctuation: true,
       },
       removalPolicy: cdk.RemovalPolicy.RETAIN, // 機密情報は削除しない

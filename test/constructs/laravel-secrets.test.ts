@@ -22,6 +22,17 @@ describe('LaravelSecretsConstruct', () => {
     });
   });
 
+  test('APP_KEYが初回デプロイ時に生成される', () => {
+    template.hasResourceProperties('AWS::SecretsManager::Secret', {
+      GenerateSecretString: {
+        SecretStringTemplate: '{}',
+        GenerateStringKey: 'APP_KEY',
+        PasswordLength: 32,
+        ExcludePunctuation: true,
+      },
+    });
+  });
+
   test('シークレットが削除されないポリシーを持つ', () => {
     template.hasResource('AWS::SecretsManager::Secret', {
       DeletionPolicy: 'Retain',

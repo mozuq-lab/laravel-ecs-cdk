@@ -56,6 +56,8 @@ export class LaravelServiceConstruct extends Construct {
       cluster: this.cluster,
       cpu,
       desiredCount,
+      minHealthyPercent: 100,
+      circuitBreaker: { rollback: true },
       taskImageOptions: {
         image: ecs.ContainerImage.fromAsset(path.join(__dirname, '../../laravel')),
         containerPort: 80,

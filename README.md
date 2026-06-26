@@ -61,6 +61,7 @@ npx aws-cdk deploy
 デプロイが完了すると、以下の出力が表示されます。
 - `LaravelEcsCdkStack.SourceBucketName`: ソースコードアップロード用のS3バケット名
 - `LaravelEcsCdkStack.LaravelServiceLoadBalancerDNS...`: アプリケーションのURL (ALB)
+- `LaravelEcsCdkStack.AppSecretArn`: 自動生成されたLaravelアプリケーション用シークレット
 
 ### 2. アプリケーションのデプロイ (パイプライン始動)
 

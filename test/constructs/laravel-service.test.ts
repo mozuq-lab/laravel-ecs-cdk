@@ -46,6 +46,22 @@ describe('LaravelServiceConstruct', () => {
     });
   });
 
+  test('ローリングデプロイ中も既存タスクを維持する', () => {
+    new LaravelServiceConstruct(stack, 'Laravel', { vpc });
+
+    const template = Template.fromStack(stack);
+
+    template.hasResourceProperties('AWS::ECS::Service', {
+      DeploymentConfiguration: {
+        MinimumHealthyPercent: 100,
+        DeploymentCircuitBreaker: {
+          Enable: true,
+          Rollback: true,
+        },
+      },
+    });
+  });
+
   test('コンテナ名がwebに設定される', () => {
     new LaravelServiceConstruct(stack, 'Laravel', { vpc });
 
