@@ -3,12 +3,15 @@ import { Template, Match } from 'aws-cdk-lib/assertions';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
+import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import { PipelineConstruct } from '../../lib/constructs/pipeline';
 
 describe('PipelineConstruct', () => {
   let stack: cdk.Stack;
+  let vpc: ec2.Vpc;
   let repository: ecr.Repository;
   let service: ecs.FargateService;
+  let database: { host: string; port: string; name: string; secret: secretsmanager.ISecret };
 
   beforeEach(() => {
     const app = new cdk.App();
@@ -16,7 +19,7 @@ describe('PipelineConstruct', () => {
       env: { account: '123456789012', region: 'ap-northeast-1' },
     });
 
-    const vpc = new ec2.Vpc(stack, 'Vpc');
+    vpc = new ec2.Vpc(stack, 'Vpc');
     repository = new ecr.Repository(stack, 'Repository');
 
     const cluster = new ecs.Cluster(stack, 'Cluster', { vpc });
@@ -30,10 +33,17 @@ describe('PipelineConstruct', () => {
       cluster,
       taskDefinition,
     });
+
+    database = {
+      host: 'db.example.com',
+      port: '3306',
+      name: 'laravel',
+      secret: new secretsmanager.Secret(stack, 'DbSecret'),
+    };
   });
 
   test('S3ソースバケットが作成される', () => {
-    new PipelineConstruct(stack, 'Pipeline', { repository, service });
+    new PipelineConstruct(stack, 'Pipeline', { repository, service, vpc, database });
 
     const template = Template.fromStack(stack);
 
@@ -45,7 +55,7 @@ describe('PipelineConstruct', () => {
   });
 
   test('CodeBuildプロジェクトが作成される', () => {
-    new PipelineConstruct(stack, 'Pipeline', { repository, service });
+    new PipelineConstruct(stack, 'Pipeline', { repository, service, vpc, database });
 
     const template = Template.fromStack(stack);
 
@@ -63,8 +73,8 @@ describe('PipelineConstruct', () => {
     });
   });
 
-  test('CodePipelineが3ステージで作成される', () => {
-    new PipelineConstruct(stack, 'Pipeline', { repository, service });
+  test('CodePipelineがSource/Build/Migrate/Deployの4ステージで作成される', () => {
+    new PipelineConstruct(stack, 'Pipeline', { repository, service, vpc, database });
 
     const template = Template.fromStack(stack);
 
@@ -72,6 +82,7 @@ describe('PipelineConstruct', () => {
       Stages: [
         { Name: 'Source' },
         { Name: 'Build' },
+        { Name: 'Migrate' },
         { Name: 'Deploy' },
       ],
     });
@@ -81,6 +92,8 @@ describe('PipelineConstruct', () => {
     new PipelineConstruct(stack, 'Pipeline', {
       repository,
       service,
+      vpc,
+      database,
       sourceObjectKey: 'custom-source.zip',
     });
 
@@ -103,14 +116,14 @@ describe('PipelineConstruct', () => {
   });
 
   test('プロパティが公開される', () => {
-    const pipeline = new PipelineConstruct(stack, 'Pipeline', { repository, service });
+    const pipeline = new PipelineConstruct(stack, 'Pipeline', { repository, service, vpc, database });
 
     expect(pipeline.sourceBucket).toBeDefined();
     expect(pipeline.pipeline).toBeDefined();
   });
 
   test('CodeBuildにECRへのアクセス権限が付与される', () => {
-    new PipelineConstruct(stack, 'Pipeline', { repository, service });
+    new PipelineConstruct(stack, 'Pipeline', { repository, service, vpc, database });
 
     const template = Template.fromStack(stack);
 

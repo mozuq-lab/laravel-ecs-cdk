@@ -137,11 +137,12 @@ describe('LaravelEcsCdkStack', () => {
       });
     });
 
-    test('CodePipelineが3つのステージを持つ', () => {
+    test('CodePipelineがSource/Build/Migrate/Deployの4ステージを持つ', () => {
       template.hasResourceProperties('AWS::CodePipeline::Pipeline', {
         Stages: [
           { Name: 'Source' },
           { Name: 'Build' },
+          { Name: 'Migrate' },
           { Name: 'Deploy' },
         ],
       });

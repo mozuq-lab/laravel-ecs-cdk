@@ -83,10 +83,23 @@ export class LaravelEcsCdkStack extends cdk.Stack {
     database.allowFrom(laravelService.service, 'Allow MySQL from Fargate');
 
     // CI/CD層
+    // runMigrations は `-c runMigrations=false` で無効化できる（既定: 有効）
+    const runMigrations = this.node.tryGetContext('runMigrations') !== 'false';
     const pipeline = new PipelineConstruct(this, 'Pipeline', {
       repository: laravelService.repository,
       service: laravelService.service,
+      vpc: network.vpc,
+      database: {
+        host: database.endpointAddress,
+        port: database.port,
+        name: database.databaseName,
+        secret: database.secret,
+      },
+      runMigrations,
     });
+
+    // Migrate ステージの CodeBuild から RDS への接続を許可
+    database.allowFrom(pipeline.migrateProject, 'Allow MySQL from migrate CodeBuild');
 
     // 出力
     new cdk.CfnOutput(this, 'SourceBucketName', {
