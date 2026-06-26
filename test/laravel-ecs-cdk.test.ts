@@ -67,6 +67,17 @@ describe('LaravelEcsCdkStack', () => {
       const outputs = template.findOutputs('AppSecretArn');
       expect(Object.keys(outputs).length).toBe(1);
     });
+
+    test('APP_KEYが空文字ではなく生成される', () => {
+      template.hasResourceProperties('AWS::SecretsManager::Secret', {
+        GenerateSecretString: {
+          SecretStringTemplate: '{}',
+          GenerateStringKey: 'APP_KEY',
+          PasswordLength: 32,
+          ExcludePunctuation: true,
+        },
+      });
+    });
   });
 
   describe('Environment Variables', () => {

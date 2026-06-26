@@ -69,7 +69,7 @@ export class LaravelEcsCdkStack extends cdk.Stack {
 
     new cdk.CfnOutput(this, 'AppSecretArn', {
       value: secrets.appSecret.secretArn,
-      description: 'Secrets Manager ARN - Set APP_KEY here after deployment',
+      description: 'Secrets Manager ARN for Laravel application secrets',
     });
   }
 }
