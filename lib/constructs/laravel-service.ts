@@ -56,6 +56,8 @@ export class LaravelServiceConstruct extends Construct {
     this.repository = new ecr.Repository(this, 'Repository', {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
       emptyOnDelete: true,
+      imageScanOnPush: true, // push 時に脆弱性スキャン
+      lifecycleRules: [{ maxImageCount: 10 }], // 古いイメージを自動削除
     });
 
     // ECSクラスター
