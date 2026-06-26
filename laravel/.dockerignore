@@ -5,6 +5,7 @@
 .gitignore
 .gitattributes
 .editorconfig
+vendor
 node_modules
 tests
 .phpunit.result.cache

@@ -1,62 +1,68 @@
-FROM php:8.4-fpm
+# syntax=docker/dockerfile:1
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    git \
-    curl \
-    libpng-dev \
-    libonig-dev \
-    libxml2-dev \
-    zip \
-    unzip \
-    nginx \
-    supervisor
+# =========================================================================
+# Build stage: PHP 依存関係(composer)を解決する
+# =========================================================================
+FROM php:8.4-fpm AS vendor
 
-# Clear cache
-RUN apt-get clean && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git unzip \
+    && rm -rf /var/lib/apt/lists/*
 
-# Install PHP extensions (including SQLite for demo)
-RUN docker-php-ext-install pdo_mysql pdo_sqlite mbstring exif pcntl bcmath gd
-
-# Install Redis extension (phpredis)
-RUN pecl install redis && docker-php-ext-enable redis
-
-# Set working directory
-WORKDIR /var/www/html
-
-# Copy application code
-COPY . /var/www/html
-
-# Install composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
-# Install dependencies
-RUN composer install --optimize-autoloader --no-dev
+WORKDIR /var/www/html
 
-# Set permissions
-RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
+# 依存定義のみ先にコピーしてレイヤキャッシュを効かせる
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --prefer-dist --no-interaction --no-scripts --no-autoloader
 
-# Configure Nginx
+# アプリ本体をコピーして最適化オートローダを生成
+COPY . .
+RUN composer install --no-dev --prefer-dist --no-interaction --no-scripts --optimize-autoloader
+
+# =========================================================================
+# Runtime stage: 実行に必要な最小構成
+# =========================================================================
+FROM php:8.4-fpm AS runtime
+
+# 実行時ライブラリ・nginx・supervisor（推奨パッケージは入れない）
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        nginx \
+        supervisor \
+        libpng16-16 \
+        libonig5 \
+    && rm -rf /var/lib/apt/lists/*
+
+# PHP拡張をインストール（ビルド依存は導入後に削除してイメージを軽量化）
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+        $PHPIZE_DEPS libpng-dev libonig-dev; \
+    docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd; \
+    pecl install redis; \
+    docker-php-ext-enable redis; \
+    apt-get purge -y --auto-remove $PHPIZE_DEPS libpng-dev libonig-dev; \
+    rm -rf /var/lib/apt/lists/* /tmp/pear
+
+WORKDIR /var/www/html
+
+# アプリ本体と vendor をコピー（composer は最終イメージに含めない）
+COPY . .
+COPY --from=vendor /var/www/html/vendor ./vendor
+
+# 実行ユーザーが書き込む領域の権限
+RUN chown -R www-data:www-data storage bootstrap/cache
+
+# Nginx
 COPY nginx/conf.d/app.conf /etc/nginx/conf.d/default.conf
 RUN rm -f /etc/nginx/sites-enabled/default
 
-# Pass ECS-injected environment variables to PHP-FPM workers
+# PHP-FPM: ECS 注入の環境変数をワーカーへ伝播
 COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zz-clear-env.conf
 
-# Configure Supervisor with explicit users
-RUN echo "[supervisord]" > /etc/supervisor/conf.d/supervisord.conf && \
-    echo "nodaemon=true" >> /etc/supervisor/conf.d/supervisord.conf && \
-    echo "" >> /etc/supervisor/conf.d/supervisord.conf && \
-    echo "[program:php-fpm]" >> /etc/supervisor/conf.d/supervisord.conf && \
-    echo "command=docker-php-entrypoint php-fpm" >> /etc/supervisor/conf.d/supervisord.conf && \
-    echo "user=www-data" >> /etc/supervisor/conf.d/supervisord.conf && \
-    echo "autostart=true" >> /etc/supervisor/conf.d/supervisord.conf && \
-    echo "autorestart=true" >> /etc/supervisor/conf.d/supervisord.conf && \
-    echo "" >> /etc/supervisor/conf.d/supervisord.conf && \
-    echo "[program:nginx]" >> /etc/supervisor/conf.d/supervisord.conf && \
-    echo "command=nginx -g 'daemon off;'" >> /etc/supervisor/conf.d/supervisord.conf && \
-    echo "autostart=true" >> /etc/supervisor/conf.d/supervisord.conf && \
-    echo "autorestart=true" >> /etc/supervisor/conf.d/supervisord.conf
+# Supervisor
+COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
 # Entrypoint: env 確定後に設定キャッシュを生成して supervisord を起動
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
