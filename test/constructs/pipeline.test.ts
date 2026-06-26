@@ -122,6 +122,50 @@ describe('PipelineConstruct', () => {
     expect(pipeline.pipeline).toBeDefined();
   });
 
+  test('Migrate プロジェクトが VPC 内で RUN_MIGRATIONS=true で作成される', () => {
+    new PipelineConstruct(stack, 'Pipeline', { repository, service, vpc, database });
+
+    const template = Template.fromStack(stack);
+
+    // Build と Migrate の2プロジェクト
+    template.resourceCountIs('AWS::CodeBuild::Project', 2);
+
+    template.hasResourceProperties('AWS::CodeBuild::Project', {
+      VpcConfig: Match.anyValue(),
+      Environment: Match.objectLike({
+        EnvironmentVariables: Match.arrayWith([
+          Match.objectLike({ Name: 'RUN_MIGRATIONS', Value: 'true' }),
+        ]),
+      }),
+    });
+  });
+
+  test('runMigrations=false で RUN_MIGRATIONS=false になる', () => {
+    new PipelineConstruct(stack, 'Pipeline', {
+      repository,
+      service,
+      vpc,
+      database,
+      runMigrations: false,
+    });
+
+    const template = Template.fromStack(stack);
+
+    template.hasResourceProperties('AWS::CodeBuild::Project', {
+      Environment: Match.objectLike({
+        EnvironmentVariables: Match.arrayWith([
+          Match.objectLike({ Name: 'RUN_MIGRATIONS', Value: 'false' }),
+        ]),
+      }),
+    });
+  });
+
+  test('Migrate プロジェクトが公開される', () => {
+    const pipeline = new PipelineConstruct(stack, 'Pipeline', { repository, service, vpc, database });
+
+    expect(pipeline.migrateProject).toBeDefined();
+  });
+
   test('CodeBuildにECRへのアクセス権限が付与される', () => {
     new PipelineConstruct(stack, 'Pipeline', { repository, service, vpc, database });
 

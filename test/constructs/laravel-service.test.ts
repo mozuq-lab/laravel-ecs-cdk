@@ -1,5 +1,5 @@
 import * as cdk from 'aws-cdk-lib';
-import { Template } from 'aws-cdk-lib/assertions';
+import { Template, Match } from 'aws-cdk-lib/assertions';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import { LaravelServiceConstruct } from '../../lib/constructs/laravel-service';
 
@@ -100,5 +100,63 @@ describe('LaravelServiceConstruct', () => {
     expect(service.repository).toBeDefined();
     expect(service.cluster).toBeDefined();
     expect(service.service).toBeDefined();
+    expect(service.loadBalancer).toBeDefined();
+    expect(service.listener).toBeDefined();
+  });
+
+  test('ECR でイメージスキャンとライフサイクルが有効', () => {
+    new LaravelServiceConstruct(stack, 'Laravel', { vpc });
+
+    const template = Template.fromStack(stack);
+
+    template.hasResourceProperties('AWS::ECR::Repository', {
+      ImageScanningConfiguration: { ScanOnPush: true },
+      LifecyclePolicy: Match.objectLike({
+        LifecyclePolicyText: Match.anyValue(),
+      }),
+    });
+  });
+
+  test('ヘルスチェックパスが /up に設定される', () => {
+    new LaravelServiceConstruct(stack, 'Laravel', { vpc });
+
+    const template = Template.fromStack(stack);
+
+    template.hasResourceProperties('AWS::ElasticLoadBalancingV2::TargetGroup', {
+      HealthCheckPath: '/up',
+    });
+  });
+
+  test('オリジン検証: ヘッダ一致のみ転送し、それ以外は 403', () => {
+    new LaravelServiceConstruct(stack, 'Laravel', {
+      vpc,
+      originVerifyHeaderName: 'X-Origin-Verify',
+      originVerifyHeaderValue: 'abc123',
+    });
+
+    const template = Template.fromStack(stack);
+
+    // ヘッダ一致のリスナールール
+    template.hasResourceProperties('AWS::ElasticLoadBalancingV2::ListenerRule', {
+      Conditions: Match.arrayWith([
+        Match.objectLike({
+          Field: 'http-header',
+          HttpHeaderConfig: Match.objectLike({
+            HttpHeaderName: 'X-Origin-Verify',
+            Values: ['abc123'],
+          }),
+        }),
+      ]),
+    });
+
+    // デフォルトは 403
+    template.hasResourceProperties('AWS::ElasticLoadBalancingV2::Listener', {
+      DefaultActions: Match.arrayWith([
+        Match.objectLike({
+          Type: 'fixed-response',
+          FixedResponseConfig: Match.objectLike({ StatusCode: '403' }),
+        }),
+      ]),
+    });
   });
 });

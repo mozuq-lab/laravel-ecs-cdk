@@ -44,6 +44,32 @@ describe('LaravelEcsCdkStack', () => {
     });
   });
 
+  describe('Database (RDS)', () => {
+    test('MySQL の RDS インスタンスが作成される', () => {
+      template.hasResourceProperties('AWS::RDS::DBInstance', {
+        Engine: 'mysql',
+        DBInstanceClass: 'db.t3.micro',
+      });
+    });
+  });
+
+  describe('Cache (Redis)', () => {
+    test('Redis クラスターが作成される', () => {
+      template.resourceCountIs('AWS::ElastiCache::CacheCluster', 1);
+    });
+  });
+
+  describe('CloudFront', () => {
+    test('ディストリビューションが作成される', () => {
+      template.resourceCountIs('AWS::CloudFront::Distribution', 1);
+    });
+
+    test('CloudFront ドメインが出力される', () => {
+      const outputs = template.findOutputs('DistributionDomainName');
+      expect(Object.keys(outputs).length).toBe(1);
+    });
+  });
+
   describe('Load Balancer', () => {
     test('ALBが作成される', () => {
       template.resourceCountIs('AWS::ElasticLoadBalancingV2::LoadBalancer', 1);
@@ -105,6 +131,9 @@ describe('LaravelEcsCdkStack', () => {
       expect(envMap.APP_ENV).toBe('production');
       expect(envMap.APP_DEBUG).toBe('false');
       expect(envMap.LOG_CHANNEL).toBe('stderr');
+      expect(envMap.DB_CONNECTION).toBe('mysql');
+      expect(envMap.SESSION_DRIVER).toBe('redis');
+      expect(envMap.CACHE_STORE).toBe('redis');
     });
 
     test('タスク定義にシークレットが設定される', () => {
