@@ -13,8 +13,8 @@ Route::view('/', 'welcome');
 // Health Check (for ALB)
 Route::get('/health', [HealthController::class, 'check']);
 
-// Server Info
-Route::get('/info', [InfoController::class, 'index']);
+// Server Info（Basic 認証で保護）
+Route::get('/info', [InfoController::class, 'index'])->middleware('basic.auth');
 
 // Todo List
 Route::get('/todos', [TodoController::class, 'index'])->name('todos.index');

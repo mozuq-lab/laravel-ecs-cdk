@@ -94,6 +94,9 @@ export class LaravelEcsCdkStack extends cdk.Stack {
         APP_KEY: ecs.Secret.fromSecretsManager(secrets.appSecret, 'APP_KEY'),
         DB_USERNAME: ecs.Secret.fromSecretsManager(database.secret, 'username'),
         DB_PASSWORD: ecs.Secret.fromSecretsManager(database.secret, 'password'),
+        // /info の Basic 認証資格情報
+        INFO_AUTH_USER: ecs.Secret.fromSecretsManager(secrets.infoAuthSecret, 'INFO_AUTH_USER'),
+        INFO_AUTH_PASSWORD: ecs.Secret.fromSecretsManager(secrets.infoAuthSecret, 'INFO_AUTH_PASSWORD'),
       },
       // オリジン保護（CloudFront からのみ ALB へ到達可能にする）
       originVerifyHeaderName,

@@ -12,13 +12,22 @@ describe('LaravelSecretsConstruct', () => {
     template = Template.fromStack(stack);
   });
 
-  test('Secrets Managerシークレットが作成される', () => {
-    template.resourceCountIs('AWS::SecretsManager::Secret', 1);
+  test('アプリ用と /info 認証用の2つのシークレットが作成される', () => {
+    template.resourceCountIs('AWS::SecretsManager::Secret', 2);
   });
 
   test('シークレットにデフォルトのプレフィックスが設定される', () => {
     template.hasResourceProperties('AWS::SecretsManager::Secret', {
       Name: 'laravel/app-secrets',
+    });
+  });
+
+  test('/info 用 Basic 認証シークレットが生成される', () => {
+    template.hasResourceProperties('AWS::SecretsManager::Secret', {
+      Name: 'laravel/info-auth',
+      GenerateSecretString: {
+        GenerateStringKey: 'INFO_AUTH_PASSWORD',
+      },
     });
   });
 

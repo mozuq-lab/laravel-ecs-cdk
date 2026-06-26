@@ -12,6 +12,7 @@ export interface LaravelSecretsConstructProps {
 
 export class LaravelSecretsConstruct extends Construct {
   public readonly appSecret: secretsmanager.Secret;
+  public readonly infoAuthSecret: secretsmanager.Secret;
 
   constructor(scope: Construct, id: string, props: LaravelSecretsConstructProps = {}) {
     super(scope, id);
@@ -30,6 +31,18 @@ export class LaravelSecretsConstruct extends Construct {
         excludePunctuation: true,
       },
       removalPolicy: cdk.RemovalPolicy.RETAIN, // 機密情報は削除しない
+    });
+
+    // /info の Basic 認証用シークレット（ユーザー名固定・パスワード自動生成）
+    this.infoAuthSecret = new secretsmanager.Secret(this, 'InfoAuthSecret', {
+      secretName: `${secretNamePrefix}/info-auth`,
+      description: 'Basic auth credentials for /info endpoint',
+      generateSecretString: {
+        secretStringTemplate: JSON.stringify({ INFO_AUTH_USER: 'admin' }),
+        generateStringKey: 'INFO_AUTH_PASSWORD',
+        passwordLength: 24,
+        excludePunctuation: true,
+      },
     });
   }
 }

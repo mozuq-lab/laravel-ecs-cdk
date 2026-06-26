@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    // /info エンドポイントの Basic 認証資格情報
+    'info_auth' => [
+        'user' => env('INFO_AUTH_USER'),
+        'password' => env('INFO_AUTH_PASSWORD'),
+    ],
+
 ];
