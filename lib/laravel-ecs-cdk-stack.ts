@@ -1,11 +1,13 @@
 import * as cdk from 'aws-cdk-lib';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
+import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import { NetworkConstruct } from './constructs/network';
 import { CacheConstruct } from './constructs/cache';
 import { DatabaseConstruct } from './constructs/database';
 import { LaravelServiceConstruct } from './constructs/laravel-service';
 import { LaravelSecretsConstruct } from './constructs/laravel-secrets';
+import { CdnConstruct } from './constructs/cdn';
 import { PipelineConstruct } from './constructs/pipeline';
 
 export interface LaravelEcsCdkStackProps extends cdk.StackProps {
@@ -44,6 +46,21 @@ export class LaravelEcsCdkStack extends cdk.Stack {
     // シークレット層
     const secrets = new LaravelSecretsConstruct(this, 'Secrets');
 
+    // オリジン保護用シークレット（CloudFront カスタムヘッダ ⇔ ALB リスナールールで共有）
+    const originVerifySecret = new secretsmanager.Secret(this, 'OriginVerifySecret', {
+      description: 'Shared secret header value between CloudFront and ALB',
+      generateSecretString: {
+        secretStringTemplate: JSON.stringify({}),
+        generateStringKey: 'headerValue',
+        passwordLength: 32,
+        excludePunctuation: true,
+      },
+    });
+    const originVerifyHeaderName = 'X-Origin-Verify';
+    const originVerifyHeaderValue = originVerifySecret
+      .secretValueFromJson('headerValue')
+      .unsafeUnwrap();
+
     // アプリケーション層
     const laravelService = new LaravelServiceConstruct(this, 'Laravel', {
       vpc: network.vpc,
@@ -69,6 +86,8 @@ export class LaravelEcsCdkStack extends cdk.Stack {
         REDIS_CLIENT: 'phpredis',
         REDIS_HOST: cache.endpointAddress,
         REDIS_PORT: '6379',
+        // CloudFront(HTTPS) 経由のためセキュア Cookie を有効化
+        SESSION_SECURE_COOKIE: 'true',
       },
       // 機密情報はSecrets Managerから取得
       secrets: {
@@ -76,6 +95,16 @@ export class LaravelEcsCdkStack extends cdk.Stack {
         DB_USERNAME: ecs.Secret.fromSecretsManager(database.secret, 'username'),
         DB_PASSWORD: ecs.Secret.fromSecretsManager(database.secret, 'password'),
       },
+      // オリジン保護（CloudFront からのみ ALB へ到達可能にする）
+      originVerifyHeaderName,
+      originVerifyHeaderValue,
+    });
+
+    // CDN 層（CloudFront を ALB の前段に配置）
+    const cdn = new CdnConstruct(this, 'Cdn', {
+      loadBalancer: laravelService.loadBalancer,
+      originVerifyHeaderName,
+      originVerifyHeaderValue,
     });
 
     // Fargate サービスから Redis / RDS への接続を許可
@@ -102,6 +131,11 @@ export class LaravelEcsCdkStack extends cdk.Stack {
     database.allowFrom(pipeline.migrateProject, 'Allow MySQL from migrate CodeBuild');
 
     // 出力
+    new cdk.CfnOutput(this, 'DistributionDomainName', {
+      value: `https://${cdn.distribution.distributionDomainName}`,
+      description: 'CloudFront distribution URL (application entry point)',
+    });
+
     new cdk.CfnOutput(this, 'SourceBucketName', {
       value: pipeline.sourceBucket.bucketName,
       description: 'S3 bucket for source code uploads',

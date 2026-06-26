@@ -4,6 +4,7 @@ import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
 import * as ecs_patterns from 'aws-cdk-lib/aws-ecs-patterns';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
+import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
 import * as path from 'path';
 
 export interface LaravelServiceConstructProps {
@@ -19,12 +20,23 @@ export interface LaravelServiceConstructProps {
    * シークレット (機密情報)
    */
   secrets?: { [key: string]: ecs.Secret };
+  /**
+   * オリジン保護用のカスタムヘッダ名。指定時、ALB はこのヘッダが一致する
+   * リクエストのみ転送し、それ以外は 403 を返す（CloudFront 経由のみ許可）。
+   */
+  originVerifyHeaderName?: string;
+  /**
+   * オリジン保護用のカスタムヘッダ値（CloudFront が付与する値と一致させる）。
+   */
+  originVerifyHeaderValue?: string;
 }
 
 export class LaravelServiceConstruct extends Construct {
   public readonly repository: ecr.Repository;
   public readonly cluster: ecs.Cluster;
   public readonly service: ecs.FargateService;
+  public readonly loadBalancer: elbv2.IApplicationLoadBalancer;
+  public readonly listener: elbv2.ApplicationListener;
 
   constructor(scope: Construct, id: string, props: LaravelServiceConstructProps) {
     super(scope, id);
@@ -36,6 +48,8 @@ export class LaravelServiceConstruct extends Construct {
       desiredCount = 1,
       environment = {},
       secrets = {},
+      originVerifyHeaderName,
+      originVerifyHeaderValue,
     } = props;
 
     // ECRリポジトリ
@@ -75,5 +89,32 @@ export class LaravelServiceConstruct extends Construct {
     });
 
     this.service = loadBalancedFargateService.service;
+    this.loadBalancer = loadBalancedFargateService.loadBalancer;
+    this.listener = loadBalancedFargateService.listener;
+
+    // オリジン保護: CloudFront が付与するカスタムヘッダが一致する場合のみ転送し、
+    // それ以外（ALB への直接アクセス）は 403 を返す
+    if (originVerifyHeaderName && originVerifyHeaderValue) {
+      this.listener.addAction('OriginVerifyForward', {
+        priority: 1,
+        conditions: [
+          elbv2.ListenerCondition.httpHeader(originVerifyHeaderName, [originVerifyHeaderValue]),
+        ],
+        action: elbv2.ListenerAction.forward([loadBalancedFargateService.targetGroup]),
+      });
+
+      // デフォルトアクションを 403 に変更（ヘッダ不一致＝直接アクセスを拒否）
+      const cfnListener = this.listener.node.defaultChild as elbv2.CfnListener;
+      cfnListener.defaultActions = [
+        {
+          type: 'fixed-response',
+          fixedResponseConfig: {
+            statusCode: '403',
+            contentType: 'text/plain',
+            messageBody: 'Forbidden',
+          },
+        },
+      ];
+    }
   }
 }

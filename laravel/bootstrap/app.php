@@ -11,7 +11,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // CloudFront → ALB の背後で動作するため、転送ヘッダ(X-Forwarded-*)を信頼する。
+        // オリジンは CloudFront からのみ到達可能（カスタムヘッダで制限）なので全プロキシを信頼する。
+        $middleware->trustProxies(at: '*');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
