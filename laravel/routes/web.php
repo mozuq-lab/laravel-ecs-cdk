@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\Api\StatusController;
 use App\Http\Controllers\CounterController;
-use App\Http\Controllers\HealthController;
 use App\Http\Controllers\InfoController;
 use App\Http\Controllers\TodoController;
 use Illuminate\Support\Facades\Route;
@@ -10,8 +9,7 @@ use Illuminate\Support\Facades\Route;
 // Home（route:cache 可能なよう view ルートを使用）
 Route::view('/', 'welcome');
 
-// Health Check (for ALB)
-Route::get('/health', [HealthController::class, 'check']);
+// Health Check は Laravel 標準の /up を使用（ALB/CloudFront のヘルスチェック対象）
 
 // Server Info（Basic 認証で保護）
 Route::get('/info', [InfoController::class, 'index'])->middleware('basic.auth');

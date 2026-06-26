@@ -32,7 +32,7 @@
         <div class="nav">
             <a href="/">Home</a>
             <a href="/info">Info</a>
-            <a href="/health">Health</a>
+            <a href="/up">Health</a>
             <a href="/todos">Todos</a>
             <a href="/counter">Counter</a>
             <a href="/api/status">API</a>

@@ -85,9 +85,9 @@ export class LaravelServiceConstruct extends Construct {
       publicLoadBalancer: true,
     });
 
-    // ヘルスチェック
+    // ヘルスチェック（Laravel 標準のヘルスエンドポイント /up を使用）
     loadBalancedFargateService.targetGroup.configureHealthCheck({
-      path: '/health',
+      path: '/up',
     });
 
     this.service = loadBalancedFargateService.service;
