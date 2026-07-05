@@ -107,15 +107,25 @@ export class PipelineConstruct extends Construct {
         version: '0.2',
         phases: {
           build: {
+            // CodeBuild は commands の各要素を別シェルで実行するため、
+            // ガード（RUN_MIGRATIONS スキップ）と本体を 1 コマンドの if/else にまとめる。
+            // 別コマンドに分けて `exit 0` でスキップさせると、その 1 行しか終了せず
+            // 後続の docker run migrate が実行されてしまう。
             commands: [
-              'if [ "$RUN_MIGRATIONS" != "true" ]; then echo "RUN_MIGRATIONS=$RUN_MIGRATIONS - skipping migrations"; exit 0; fi',
-              'echo Logging in to Amazon ECR...',
-              'aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com',
-              // Build 成果物の imagedefinitions.json から対象イメージ URI を取得
-              'IMAGE_URI=$(sed -n \'s/.*"imageUri":"\\([^"]*\\)".*/\\1/p\' imagedefinitions.json)',
-              'echo "Running migrations against image: $IMAGE_URI"',
-              'docker pull "$IMAGE_URI"',
-              'docker run --rm -e DB_CONNECTION=mysql -e DB_HOST -e DB_PORT -e DB_DATABASE -e DB_USERNAME -e DB_PASSWORD "$IMAGE_URI" php artisan migrate --force',
+              [
+                'set -e',
+                'if [ "$RUN_MIGRATIONS" != "true" ]; then',
+                '  echo "RUN_MIGRATIONS=$RUN_MIGRATIONS - skipping migrations"',
+                'else',
+                '  echo Logging in to Amazon ECR...',
+                '  aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com"',
+                // Build 成果物の imagedefinitions.json から対象イメージ URI を取得
+                '  IMAGE_URI=$(sed -n \'s/.*"imageUri":"\\([^"]*\\)".*/\\1/p\' imagedefinitions.json)',
+                '  echo "Running migrations against image: $IMAGE_URI"',
+                '  docker pull "$IMAGE_URI"',
+                '  docker run --rm -e DB_CONNECTION=mysql -e DB_HOST -e DB_PORT -e DB_DATABASE -e DB_USERNAME -e DB_PASSWORD "$IMAGE_URI" php artisan migrate --force',
+                'fi',
+              ].join('\n'),
             ],
           },
         },
@@ -125,6 +135,13 @@ export class PipelineConstruct extends Construct {
     // Migrate プロジェクトにイメージ pull と DB シークレット読み取りを許可
     repository.grantPull(this.migrateProject);
     database.secret.grantRead(this.migrateProject);
+
+    // EcsDeployAction はアプリ用 ECR（this.repository）のイメージを指す新タスク定義を登録する。
+    // 初期デプロイの fromAsset はブートストラップの assets リポジトリしか許可しないため、
+    // タスク実行ロールにもアプリ用リポジトリの pull 権限を明示的に付与する。
+    if (service.taskDefinition.executionRole) {
+      repository.grantPull(service.taskDefinition.executionRole);
+    }
 
     // CodePipeline
     const sourceOutput = new codepipeline.Artifact();

@@ -93,6 +93,11 @@ aws s3 cp source.zip s3://<SourceBucketName>/source.zip
 パイプラインは `Source → Build → Migrate → Deploy` の順で実行されます。
 完了後、CloudFront のURLにアクセスして動作を確認してください。
 
+> **重要（初回デプロイ）**: マイグレーションはこのパイプラインの **Migrate ステージでのみ** 実行されます。
+> `cdk deploy`（手順1）単体ではマイグレーションは走らないため、手順2のパイプラインを一度実行するまでは
+> DB スキーマが存在しません。ヘルスチェック `/up` は通りますが、DB を参照するページ（`/todos` 等）は
+> `Base table ... doesn't exist` で 500 になります。**手順1の直後に必ず手順2を実行してください。**
+
 ### データベースマイグレーション
 
 マイグレーションはパイプラインの **Migrate ステージ**（VPC 内の CodeBuild）でビルド済みイメージを用いて

@@ -4,6 +4,7 @@ import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
 import * as ecs_patterns from 'aws-cdk-lib/aws-ecs-patterns';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
+import * as ecr_assets from 'aws-cdk-lib/aws-ecr-assets';
 import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
 import * as path from 'path';
 
@@ -75,7 +76,11 @@ export class LaravelServiceConstruct extends Construct {
       minHealthyPercent: 100,
       circuitBreaker: { rollback: true },
       taskImageOptions: {
-        image: ecs.ContainerImage.fromAsset(path.join(__dirname, '../../laravel')),
+        // Fargate の既定は linux/amd64。ビルドマシンが arm64（Apple Silicon 等）でも
+        // amd64 イメージを生成し、実行環境とのアーキテクチャ不一致を防ぐ。
+        image: ecs.ContainerImage.fromAsset(path.join(__dirname, '../../laravel'), {
+          platform: ecr_assets.Platform.LINUX_AMD64,
+        }),
         containerPort: 80,
         containerName: 'web', // imagedefinitions.jsonにとって重要
         environment,

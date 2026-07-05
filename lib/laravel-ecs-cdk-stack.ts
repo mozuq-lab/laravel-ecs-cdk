@@ -115,8 +115,9 @@ export class LaravelEcsCdkStack extends cdk.Stack {
     database.allowFrom(laravelService.service, 'Allow MySQL from Fargate');
 
     // CI/CD層
-    // runMigrations は `-c runMigrations=false` で無効化できる（既定: 有効）
-    const runMigrations = this.node.tryGetContext('runMigrations') !== 'false';
+    // runMigrations は `-c runMigrations=false`（文字列）や cdk.json の "runMigrations": false（boolean）で
+    // 無効化できる（既定: 有効）。tryGetContext は値の型が文字列/真偽値どちらもあり得るため String() で正規化する。
+    const runMigrations = String(this.node.tryGetContext('runMigrations')) !== 'false';
     const pipeline = new PipelineConstruct(this, 'Pipeline', {
       repository: laravelService.repository,
       service: laravelService.service,
