@@ -1,5 +1,5 @@
 import * as cdk from 'aws-cdk-lib';
-import { Template } from 'aws-cdk-lib/assertions';
+import { Template, Match } from 'aws-cdk-lib/assertions';
 import { LaravelSecretsConstruct } from '../../lib/constructs/laravel-secrets';
 
 describe('LaravelSecretsConstruct', () => {
@@ -42,10 +42,11 @@ describe('LaravelSecretsConstruct', () => {
     });
   });
 
-  test('シークレットが削除されないポリシーを持つ', () => {
+  test('アプリ用シークレットが cdk destroy で削除される（デモ用途）', () => {
     template.hasResource('AWS::SecretsManager::Secret', {
-      DeletionPolicy: 'Retain',
-      UpdateReplacePolicy: 'Retain',
+      Properties: Match.objectLike({ Name: 'laravel/app-secrets' }),
+      DeletionPolicy: 'Delete',
+      UpdateReplacePolicy: 'Delete',
     });
   });
 

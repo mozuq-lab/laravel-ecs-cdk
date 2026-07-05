@@ -119,12 +119,22 @@ aws s3 cp source.zip s3://<SourceBucketName>/source.zip
 
 ## トラブルシューティング
 
-### 再デプロイ時のリソース衝突（`already exists` / CIDR 競合）
+### スタックの削除（cdk destroy）
 
-過去に失敗したデプロイの残骸が残っていると、**新規作成・作り直し**時に次のような衝突が起きることがあります。
+`npx aws-cdk destroy` で全リソースを削除できます。Secret（`laravel/app-secrets` 等）も
+`RemovalPolicy.DESTROY`（デモ用途の設定）のため削除対象です。
 
-- **Secret の名前衝突**: `laravel/app-secrets` は `RemovalPolicy.RETAIN` のため、スタックを削除しても
-  Secret は残ります。同名を宣言する新しいスタックを作成すると `already exists` で失敗します。
+> **注意**: Secrets Manager は削除時に復旧猶予（既定 30 日）を設けるため、`cdk destroy` 後も
+> **名前が一定期間予約されたまま**になります。同名ですぐに作り直す場合は、下記の
+> `--force-delete-without-recovery` で名前を即時解放してください。
+
+### 再デプロイ時のリソース衝突（`already scheduled for deletion` / CIDR 競合）
+
+過去のデプロイ／削除の残骸があると、**新規作成・作り直し**時に次のような衝突が起きることがあります。
+
+- **Secret の名前予約**: Secret は `cdk destroy` で削除されますが、Secrets Manager の復旧猶予により
+  名前が一定期間予約されます。同名を宣言する新しいスタックを作り直すと
+  `already scheduled for deletion`（RETAIN で残存している場合は `already exists`）で失敗することがあります。
 - **サブネット CIDR 競合**: 旧スタックが生存したまま新スタックを作ると、VPC サブネットの CIDR が競合します。
 
 > **注意**: これらが必要なのは「**新規作成 / 失敗後の作り直し**」の場合だけです。
@@ -141,7 +151,7 @@ aws cloudformation describe-stacks --stack-name LaravelEcsCdkStack \
 aws cloudformation delete-stack --stack-name LaravelEcsCdkStack
 aws cloudformation wait stack-delete-complete --stack-name LaravelEcsCdkStack
 
-# 2) RETAIN で残った Secret を「名前を即時解放して」削除
+# 2) 予約中／残存している Secret を「名前を即時解放して」削除
 for s in laravel/app-secrets laravel/info-auth; do
   aws secretsmanager delete-secret --secret-id "$s" \
     --force-delete-without-recovery 2>/dev/null || true

@@ -30,7 +30,10 @@ export class LaravelSecretsConstruct extends Construct {
         passwordLength: 32,
         excludePunctuation: true,
       },
-      removalPolicy: cdk.RemovalPolicy.RETAIN, // 機密情報は削除しない
+      // デモ用途のため cdk destroy で削除する。
+      // （本番運用では RETAIN を検討。RETAIN の場合は APP_KEY を失わない代わりに、
+      //  スタック削除後も Secret が残り、同名での作り直し時に衝突しうる。）
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
     // /info の Basic 認証用シークレット（ユーザー名固定・パスワード自動生成）
