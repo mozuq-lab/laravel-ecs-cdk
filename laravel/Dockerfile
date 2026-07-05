@@ -51,8 +51,8 @@ WORKDIR /var/www/html
 COPY . .
 COPY --from=vendor /var/www/html/vendor ./vendor
 
-# 実行ユーザーが書き込む領域の権限
-RUN chown -R www-data:www-data storage bootstrap/cache
+# storage / bootstrap/cache の所有権は entrypoint.sh が起動毎に付与するため、
+# ビルド時の chown は行わない（イメージレイヤー削減）。
 
 # Nginx
 COPY nginx/conf.d/app.conf /etc/nginx/conf.d/default.conf
