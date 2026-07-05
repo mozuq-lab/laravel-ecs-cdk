@@ -139,9 +139,9 @@ export class PipelineConstruct extends Construct {
     // EcsDeployAction はアプリ用 ECR（this.repository）のイメージを指す新タスク定義を登録する。
     // 初期デプロイの fromAsset はブートストラップの assets リポジトリしか許可しないため、
     // タスク実行ロールにもアプリ用リポジトリの pull 権限を明示的に付与する。
-    if (service.taskDefinition.executionRole) {
-      repository.grantPull(service.taskDefinition.executionRole);
-    }
+    // obtainExecutionRole() は実行ロールが無ければ生成して返すので、
+    // 付与が静かにスキップされる（no-op）ことがなく、必ず権限が付く。
+    repository.grantPull(service.taskDefinition.obtainExecutionRole());
 
     // CodePipeline
     const sourceOutput = new codepipeline.Artifact();

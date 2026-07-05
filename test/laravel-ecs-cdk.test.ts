@@ -1,5 +1,5 @@
 import * as cdk from 'aws-cdk-lib';
-import { Template } from 'aws-cdk-lib/assertions';
+import { Template, Match } from 'aws-cdk-lib/assertions';
 import { LaravelEcsCdkStack } from '../lib/laravel-ecs-cdk-stack';
 
 describe('LaravelEcsCdkStack', () => {
@@ -182,6 +182,24 @@ describe('LaravelEcsCdkStack', () => {
     test('S3バケット名が出力される', () => {
       const outputs = template.findOutputs('SourceBucketName');
       expect(Object.keys(outputs).length).toBe(1);
+    });
+  });
+});
+
+describe('LaravelEcsCdkStack (runMigrations=false)', () => {
+  test('cdk.json 相当の boolean false でマイグレーションが無効化される', () => {
+    // -c runMigrations=false（文字列）だけでなく、cdk.json の "runMigrations": false
+    // （boolean）でも無効化できることを検証する（String() 正規化の回帰防止）。
+    const app = new cdk.App({ context: { runMigrations: false } });
+    const stack = new LaravelEcsCdkStack(app, 'TestStackNoMigrations');
+    const template = Template.fromStack(stack);
+
+    template.hasResourceProperties('AWS::CodeBuild::Project', {
+      Environment: Match.objectLike({
+        EnvironmentVariables: Match.arrayWith([
+          Match.objectLike({ Name: 'RUN_MIGRATIONS', Value: 'false' }),
+        ]),
+      }),
     });
   });
 });

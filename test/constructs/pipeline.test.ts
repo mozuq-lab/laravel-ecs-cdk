@@ -186,4 +186,33 @@ describe('PipelineConstruct', () => {
       },
     });
   });
+
+  test('タスク実行ロールにアプリ用 ECR リポジトリの pull 権限が付与される', () => {
+    new PipelineConstruct(stack, 'Pipeline', { repository, service, vpc, database });
+
+    // obtainExecutionRole() により実行ロールが生成される（未生成なら undefined のまま）
+    const executionRole = service.taskDefinition.executionRole;
+    expect(executionRole).toBeDefined();
+
+    const template = Template.fromStack(stack);
+    const roleLogicalId = stack.getLogicalId(
+      executionRole!.node.defaultChild as cdk.CfnElement,
+    );
+
+    // 実行ロール自身にアタッチされたポリシーが、アプリ用 ECR の pull 権限を含む
+    template.hasResourceProperties('AWS::IAM::Policy', {
+      Roles: Match.arrayWith([{ Ref: roleLogicalId }]),
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: Match.arrayWith([
+              'ecr:BatchCheckLayerAvailability',
+              'ecr:GetDownloadUrlForLayer',
+              'ecr:BatchGetImage',
+            ]),
+          }),
+        ]),
+      },
+    });
+  });
 });
