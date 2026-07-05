@@ -117,6 +117,47 @@ aws s3 cp source.zip s3://<SourceBucketName>/source.zip
 `/info` は HTTP Basic 認証で保護されています。資格情報は Secrets Manager の
 `laravel/info-auth`（`INFO_AUTH_USER` / `INFO_AUTH_PASSWORD`）に自動生成されます。
 
+## トラブルシューティング
+
+### 再デプロイ時のリソース衝突（`already exists` / CIDR 競合）
+
+過去に失敗したデプロイの残骸が残っていると、**新規作成・作り直し**時に次のような衝突が起きることがあります。
+
+- **Secret の名前衝突**: `laravel/app-secrets` は `RemovalPolicy.RETAIN` のため、スタックを削除しても
+  Secret は残ります。同名を宣言する新しいスタックを作成すると `already exists` で失敗します。
+- **サブネット CIDR 競合**: 旧スタックが生存したまま新スタックを作ると、VPC サブネットの CIDR が競合します。
+
+> **注意**: これらが必要なのは「**新規作成 / 失敗後の作り直し**」の場合だけです。
+> 既存の健全なスタックを `cdk deploy` で**更新**する場合は、同一スタックが所有者なので衝突しません。
+
+権限のあるロール（`cloudformation:*` / `secretsmanager:DeleteSecret` を持つスイッチロール等）で、
+デプロイ前に残骸を削除してください。
+
+```bash
+# 1) 旧スタックが失敗状態なら削除（← サブネット CIDR 競合もこれで解消）
+aws cloudformation describe-stacks --stack-name LaravelEcsCdkStack \
+  --query 'Stacks[0].StackStatus' --output text
+# ROLLBACK_COMPLETE / CREATE_FAILED / DELETE_FAILED 等なら:
+aws cloudformation delete-stack --stack-name LaravelEcsCdkStack
+aws cloudformation wait stack-delete-complete --stack-name LaravelEcsCdkStack
+
+# 2) RETAIN で残った Secret を「名前を即時解放して」削除
+for s in laravel/app-secrets laravel/info-auth; do
+  aws secretsmanager delete-secret --secret-id "$s" \
+    --force-delete-without-recovery 2>/dev/null || true
+done
+
+# 3) デプロイ
+npx aws-cdk deploy
+```
+
+> **`--force-delete-without-recovery` は必須**です。フラグ無しの `delete-secret` は 7〜30 日の
+> 復旧猶予付きスケジュール削除になり、その間は名前が予約されたままで再作成が
+> `already scheduled for deletion` で失敗します。
+>
+> `laravel/app-secrets` を削除すると次回デプロイで **APP_KEY が再生成**され、既存の暗号化データ／
+> セッションは無効になります（初回のやり直しなら問題ありません）。
+
 ## テスト
 
 ```bash
