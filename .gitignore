@@ -4,6 +4,7 @@
 !/laravel/resources/js/bootstrap.js
 *.d.ts
 node_modules
+/docs/
 
 # CDK asset staging directory
 .cdk.staging
