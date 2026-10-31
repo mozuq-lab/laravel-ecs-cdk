@@ -12,13 +12,14 @@ class TodoController extends Controller
     public function index(): View
     {
         $todos = Todo::orderBy('created_at', 'desc')->get();
+
         return view('todos.index', compact('todos'));
     }
 
     public function store(Request $request): RedirectResponse
     {
         $request->validate([
-            'title' => 'required|max:255',
+            'title' => 'required|string|max:255',
         ]);
 
         Todo::create([
@@ -31,7 +32,7 @@ class TodoController extends Controller
     public function toggle(Todo $todo): RedirectResponse
     {
         $todo->update([
-            'completed' => !$todo->completed,
+            'completed' => ! $todo->completed,
         ]);
 
         return redirect()->route('todos.index');
