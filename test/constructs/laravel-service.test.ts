@@ -1,16 +1,43 @@
 import * as cdk from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
+import { readFileSync } from 'node:fs';
 import { LaravelServiceConstruct } from '../../lib/constructs/laravel-service';
 
 describe('LaravelServiceConstruct', () => {
+  let app: cdk.App;
   let stack: cdk.Stack;
   let vpc: ec2.Vpc;
 
   beforeEach(() => {
-    const app = new cdk.App();
+    app = new cdk.App();
     stack = new cdk.Stack(app, 'TestStack');
     vpc = new ec2.Vpc(stack, 'Vpc');
+  });
+
+  test('初期イメージを Linux AMD64 でビルドする', () => {
+    new LaravelServiceConstruct(stack, 'Laravel', { vpc });
+
+    const manifests = app.synth().artifacts
+      .filter((artifact) => artifact.manifest.type === 'cdk:asset-manifest')
+      .map((artifact) => JSON.parse(readFileSync((artifact as cdk.cx_api.AssetManifestArtifact).file, 'utf8')));
+    const images = manifests.flatMap((manifest) => Object.values(manifest.dockerImages ?? {})) as Array<{
+      source: { platform?: string };
+    }>;
+
+    expect(images).toHaveLength(1);
+    expect(images[0].source.platform).toBe('linux/amd64');
+  });
+
+  test('タスクを Linux X86_64 で実行する', () => {
+    new LaravelServiceConstruct(stack, 'Laravel', { vpc });
+
+    Template.fromStack(stack).hasResourceProperties('AWS::ECS::TaskDefinition', {
+      RuntimePlatform: {
+        CpuArchitecture: 'X86_64',
+        OperatingSystemFamily: 'LINUX',
+      },
+    });
   });
 
   test('デフォルト設定でサービスが作成される', () => {

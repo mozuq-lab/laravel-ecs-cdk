@@ -75,6 +75,10 @@ export class LaravelServiceConstruct extends Construct {
       desiredCount,
       minHealthyPercent: 100,
       circuitBreaker: { rollback: true },
+      runtimePlatform: {
+        cpuArchitecture: ecs.CpuArchitecture.X86_64,
+        operatingSystemFamily: ecs.OperatingSystemFamily.LINUX,
+      },
       taskImageOptions: {
         // Fargate の既定は linux/amd64。ビルドマシンが arm64（Apple Silicon 等）でも
         // amd64 イメージを生成し、実行環境とのアーキテクチャ不一致を防ぐ。
