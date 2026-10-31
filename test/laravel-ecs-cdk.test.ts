@@ -1,5 +1,9 @@
 import * as cdk from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { LaravelEcsCdkStack } from '../lib/laravel-ecs-cdk-stack';
 
 describe('LaravelEcsCdkStack', () => {
@@ -85,6 +89,130 @@ describe('LaravelEcsCdkStack', () => {
   });
 
   describe('Secrets', () => {
+    const existingAppSecretArn = 'arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:shared/laravel-key-aB3dE6';
+
+    test('既定 APP_KEY の論理 ID・名前・生成設定・削除方針を維持する', () => {
+      const appSecrets = template.findResources('AWS::SecretsManager::Secret', {
+        Properties: { GenerateSecretString: { GenerateStringKey: 'APP_KEY' } },
+      });
+      expect(Object.keys(appSecrets)).toEqual(['SecretsAppSecretDB1DBDCA']);
+      expect(appSecrets.SecretsAppSecretDB1DBDCA).toMatchObject({
+        Properties: {
+          Name: 'laravel/app-secrets',
+          GenerateSecretString: {
+            SecretStringTemplate: '{}',
+            GenerateStringKey: 'APP_KEY',
+            PasswordLength: 32,
+            ExcludePunctuation: true,
+          },
+        },
+        DeletionPolicy: 'Delete',
+        UpdateReplacePolicy: 'Delete',
+      });
+    });
+
+    test('namespace を変更すると APP_KEY と /info の両方に反映する', () => {
+      const stack = new LaravelEcsCdkStack(new cdk.App(), 'StagingStack', { secretNamePrefix: 'laravel/staging' });
+      const staging = Template.fromStack(stack);
+      staging.hasResourceProperties('AWS::SecretsManager::Secret', { Name: 'laravel/staging/app-secrets' });
+      staging.hasResourceProperties('AWS::SecretsManager::Secret', { Name: 'laravel/staging/info-auth' });
+    });
+
+    test('APP_KEY の完全名と /info の namespace を Stack から指定できる', () => {
+      const stack = new LaravelEcsCdkStack(new cdk.App(), 'NamedStack', {
+        appSecretName: 'shared/production-key',
+        secretNamePrefix: 'laravel/production',
+      });
+      const named = Template.fromStack(stack);
+      named.hasResourceProperties('AWS::SecretsManager::Secret', { Name: 'shared/production-key' });
+      named.hasResourceProperties('AWS::SecretsManager::Secret', { Name: 'laravel/production/info-auth' });
+    });
+
+    test('既存 APP_KEY と別 namespace の /info 資格情報を ECS に注入し実行ロールから読める', () => {
+      const stack = new LaravelEcsCdkStack(new cdk.App(), 'ImportedStack', {
+        existingAppSecretArn,
+        secretNamePrefix: 'laravel/staging',
+      });
+      const imported = Template.fromStack(stack);
+      imported.resourceCountIs('AWS::SecretsManager::Secret', Object.keys(template.findResources('AWS::SecretsManager::Secret')).length - 1);
+      imported.hasResourceProperties('AWS::SecretsManager::Secret', { Name: 'laravel/staging/info-auth' });
+      expect(imported.findResources('AWS::SecretsManager::Secret', {
+        Properties: { GenerateSecretString: { GenerateStringKey: 'APP_KEY' } },
+      })).toEqual({});
+      imported.hasResourceProperties('AWS::ECS::TaskDefinition', {
+        ContainerDefinitions: Match.arrayWith([Match.objectLike({
+          Name: 'web',
+          Secrets: Match.arrayWith([
+            { Name: 'APP_KEY', ValueFrom: `${existingAppSecretArn}:APP_KEY::` },
+            { Name: 'INFO_AUTH_USER', ValueFrom: { 'Fn::Join': ['', [{ Ref: 'SecretsInfoAuthSecretF3B38ABC' }, ':INFO_AUTH_USER::']] } },
+            { Name: 'INFO_AUTH_PASSWORD', ValueFrom: { 'Fn::Join': ['', [{ Ref: 'SecretsInfoAuthSecretF3B38ABC' }, ':INFO_AUTH_PASSWORD::']] } },
+          ]),
+        })]),
+      });
+      const task = Object.values(imported.findResources('AWS::ECS::TaskDefinition'))[0];
+      const executionRole = task.Properties.ExecutionRoleArn['Fn::GetAtt'][0];
+      for (const resource of [existingAppSecretArn, { Ref: 'SecretsInfoAuthSecretF3B38ABC' }]) {
+        imported.hasResourceProperties('AWS::IAM::Policy', {
+          Roles: [{ Ref: executionRole }],
+          PolicyDocument: {
+            Statement: Match.arrayWith([Match.objectLike({
+              Effect: 'Allow',
+              Action: Match.arrayWith(['secretsmanager:GetSecretValue', 'secretsmanager:DescribeSecret']),
+              Resource: resource,
+            })]),
+          },
+        });
+      }
+      imported.hasOutput('AppSecretArn', { Value: existingAppSecretArn });
+    });
+
+    test.each([
+      { context: { existingAppSecretArn, secretNamePrefix: 'laravel/staging' }, appSecretName: undefined, infoAuthName: 'laravel/staging/info-auth' },
+      { context: { secretNamePrefix: 'laravel/staging' }, appSecretName: 'laravel/staging/app-secrets', infoAuthName: 'laravel/staging/info-auth' },
+      { context: { appSecretName: 'shared/production-key', secretNamePrefix: 'laravel/production' }, appSecretName: 'shared/production-key', infoAuthName: 'laravel/production/info-auth' },
+    ])('CDK エントリーポイントから context を合成へ反映する: %j', ({ context, appSecretName, infoAuthName }) => {
+      const outdir = mkdtempSync(join(tmpdir(), 'laravel-cdk-context-'));
+      try {
+        const result = spawnSync(process.execPath, [
+          require.resolve('ts-node/dist/bin'), '--prefer-ts-exts', 'bin/laravel-ecs-cdk.ts',
+        ], {
+          cwd: join(__dirname, '..'),
+          env: { ...process.env, CDK_CONTEXT_JSON: JSON.stringify(context), CDK_OUTDIR: outdir },
+          encoding: 'utf8',
+          timeout: 30000,
+        });
+        expect({ status: result.status, error: result.error }).toEqual({ status: 0, error: undefined });
+        const synthesized = Template.fromJSON(JSON.parse(readFileSync(join(outdir, 'LaravelEcsCdkStack.template.json'), 'utf8')));
+        synthesized.hasResourceProperties('AWS::SecretsManager::Secret', { Name: infoAuthName });
+        if (appSecretName) {
+          synthesized.hasResourceProperties('AWS::SecretsManager::Secret', { Name: appSecretName });
+        } else {
+          synthesized.resourceCountIs('AWS::SecretsManager::Secret', Object.keys(template.findResources('AWS::SecretsManager::Secret')).length - 1);
+          synthesized.hasOutput('AppSecretArn', { Value: existingAppSecretArn });
+        }
+      } finally {
+        rmSync(outdir, { recursive: true, force: true });
+      }
+    });
+
+    test.each(['existingAppSecretArn', 'appSecretName', 'secretNamePrefix'])('context の明示的 null を拒否する: %s', (key) => {
+      const outdir = mkdtempSync(join(tmpdir(), 'laravel-cdk-invalid-context-'));
+      try {
+        const result = spawnSync(process.execPath, [
+          require.resolve('ts-node/dist/bin'), '--prefer-ts-exts', 'bin/laravel-ecs-cdk.ts',
+        ], {
+          cwd: join(__dirname, '..'),
+          env: { ...process.env, CDK_CONTEXT_JSON: JSON.stringify({ [key]: null }), CDK_OUTDIR: outdir },
+          encoding: 'utf8',
+          timeout: 30000,
+        });
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toMatch(/complete.*arn|secret.*name/i);
+      } finally {
+        rmSync(outdir, { recursive: true, force: true });
+      }
+    });
+
     test('アプリケーション用シークレットが作成される', () => {
       template.hasResourceProperties('AWS::SecretsManager::Secret', {
         Name: 'laravel/app-secrets',

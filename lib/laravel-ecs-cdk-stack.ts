@@ -16,6 +16,12 @@ export interface LaravelEcsCdkStackProps extends cdk.StackProps {
    * @default 'laravel-ecs'
    */
   projectName?: string;
+  /** APP_KEY を含む既存シークレットの完全 ARN。appSecretName とは同時指定不可。 */
+  existingAppSecretArn?: string;
+  /** 新規作成する APP_KEY シークレットの完全名。 */
+  appSecretName?: string;
+  /** /info 認証用と、完全名を指定しない新規 APP_KEY 用シークレットの namespace。 */
+  secretNamePrefix?: string;
 }
 
 export class LaravelEcsCdkStack extends cdk.Stack {
@@ -44,7 +50,11 @@ export class LaravelEcsCdkStack extends cdk.Stack {
     });
 
     // シークレット層
-    const secrets = new LaravelSecretsConstruct(this, 'Secrets');
+    const secrets = new LaravelSecretsConstruct(this, 'Secrets', {
+      existingAppSecretArn: props.existingAppSecretArn,
+      appSecretName: props.appSecretName,
+      secretNamePrefix: props.secretNamePrefix,
+    });
 
     // オリジン保護用シークレット（CloudFront カスタムヘッダ ⇔ ALB リスナールールで共有）
     const originVerifySecret = new secretsmanager.Secret(this, 'OriginVerifySecret', {
