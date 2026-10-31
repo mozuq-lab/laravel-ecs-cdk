@@ -8,7 +8,8 @@
     "build": "tsc",
     "watch": "tsc -w",
     "test": "jest",
-    "cdk": "cdk"
+    "cdk": "cdk",
+    "test:container": "bash scripts/test-container.sh"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",

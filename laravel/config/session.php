@@ -4,6 +4,9 @@ use Illuminate\Support\Str;
 
 return [
 
+    // Laravel 13: this application's sessions contain scalar and array values.
+    'serialization' => 'json',
+
     /*
     |--------------------------------------------------------------------------
     | Default Session Driver

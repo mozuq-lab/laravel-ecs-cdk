@@ -1,5 +1,7 @@
 *.js
 !jest.config.js
+!/laravel/resources/js/app.js
+!/laravel/resources/js/bootstrap.js
 *.d.ts
 node_modules
 

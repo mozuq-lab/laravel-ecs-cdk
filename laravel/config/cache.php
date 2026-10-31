@@ -4,6 +4,9 @@ use Illuminate\Support\Str;
 
 return [
 
+    // Laravel 13: cached PHP objects must not be unserialized implicitly.
+    'serializable_classes' => false,
+
     /*
     |--------------------------------------------------------------------------
     | Default Cache Store
